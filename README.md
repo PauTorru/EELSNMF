@@ -45,6 +45,10 @@ Multiple capabilities can be install with e.g. `pip install "EELSNMF[EML,gpu] @ 
 ## Getting Started
 To begin, please refer to the Jupyter Notebook `demo.ipynb`. It provides a step-by-step guide the usage of the library.
 
+## GUI
+
+A user-friendly GUI wrapper is available for point-and-click execution—no command line required. It can be found in the [eelsnmf-gui](https://github.com/jules-vanaret/eelsnmf-gui) repository.
+
 ## Research & Attribution
 This software is provided under a **Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)** license. 
 
