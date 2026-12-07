@@ -204,7 +204,7 @@ class EELSNMF(ModelG, Decomposition, Plots, Analysis):
             return
 
         for ss in self._hspy:
-            if hasattr(self, ss):
+            if hasattr(self, ss) and getattr(self, ss) is not None:
                 s = getattr(self, ss)
                 if save_hspy_objects:
                     s.save(os.path.join(path, "_".join([fname, ss, ".hspy"])))
