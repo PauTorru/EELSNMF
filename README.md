@@ -45,7 +45,7 @@ Multiple capabilities can be install with e.g. `pip install "EELSNMF[EML,gpu] @ 
 ## Getting Started
 To begin, please refer to the Jupyter Notebook `demo.ipynb`. It provides a step-by-step guide the usage of the library.
 
-## Loading data
+### Loading data
 The experimental EML helpers (installed with the `EML` extra) load spectrum
 images either from a folder of SI files or from any object that
 [hyperspy](https://hyperspy.org) can load:
@@ -65,6 +65,9 @@ loaded = EML.load_signal(hs.load("STEM SI.dm4"))
 # From a folder of EML dumps (unchanged):
 results = EML.load_results(folder, "STEM SI.dm4")
 ```
+
+## GUI
+A user-friendly GUI wrapper is available for point-and-click execution—no command line required. It can be found in the [eelsnmf-gui](https://github.com/jules-vanaret/eelsnmf-gui) repository.
 
 ## Research & Attribution
 This software is provided under a **Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)** license. 
