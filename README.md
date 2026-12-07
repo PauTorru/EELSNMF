@@ -45,8 +45,28 @@ Multiple capabilities can be install with e.g. `pip install "EELSNMF[EML,gpu] @ 
 ## Getting Started
 To begin, please refer to the Jupyter Notebook `demo.ipynb`. It provides a step-by-step guide the usage of the library.
 
-## GUI
+### Loading data
+The experimental EML helpers (installed with the `EML` extra) load spectrum
+images either from a folder of SI files or from any object that
+[hyperspy](https://hyperspy.org) can load:
 
+```python
+import hyperspy.api as hs
+from EELSNMF.experimental import EML
+
+# From an already-loaded signal, e.g. a dm4 saved by DigitalMicrograph:
+loaded = EML.load_signal(hs.load("STEM SI.dm4")) # or EML.load_signal("STEM SI.dm4")
+si = loaded.processed  # data as loaded (preprocessing is opt-in)
+
+# Preprocessed core-loss image (crop, ZLP alignment when a low-loss is
+# available, EML despiking):
+loaded = EML.load_signal(hs.load("STEM SI.dm4"))
+
+# From a folder of EML dumps (unchanged):
+results = EML.load_results(folder, "STEM SI.dm4")
+```
+
+## GUI
 A user-friendly GUI wrapper is available for point-and-click execution—no command line required. It can be found in the [eelsnmf-gui](https://github.com/jules-vanaret/eelsnmf-gui) repository.
 
 ## Research & Attribution
