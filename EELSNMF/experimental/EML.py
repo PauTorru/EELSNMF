@@ -580,6 +580,11 @@ def kill_channel_range(signal, coord_range):
     else:
         # check ranges:
         if ei - 1 < 0:
+            if ef + 1 > signal.data.shape[-1] - 1:
+                # The flagged range spans the whole spectrum: there is no
+                # neighbor channel to interpolate with, so kill it entirely.
+                signal.data[x, y, ei : ef + 1] = 0
+                return
             e_intp_i = ei
             I_intp_i = signal.data[x, y, ef + 1]
         else:
