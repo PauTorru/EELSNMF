@@ -1,5 +1,7 @@
 import os
 import pickle as pkl
+import warnings
+from dataclasses import dataclass
 
 import hyperspy.api as hs
 import matplotlib.pyplot as plt
@@ -736,6 +738,187 @@ def load_results(folder, target_file, print_name=False, processing=None):
                     else:
                         d.append(load(os.path.join(root, target_file)))
     return results
+
+
+def _has_negative_energy(signal):
+    """True when the signal's last axis contains negative energies.
+
+    The low-loss window contains the zero-loss peak region, so its energy
+    axis extends below 0 eV; core-loss axes are typically all-positive.
+
+    This took inspiration from the old load function.
+    """
+    try:
+        axis = signal.axes_manager[-1].axis
+    except AttributeError:
+        return False
+    return bool(np.any(axis < 0))
+
+
+def split_loaded(loaded):
+    """
+    Extract the (low-loss, core-loss) pair from a loaded spectrum image.
+
+    ``loaded`` is what :func:`hyperspy.api.load` returns for a spectrum
+    image file: a single ``Signal1D`` (e.g. a ``.dm4`` saved by
+    DigitalMicrograph), a flat list of signals, or the nested list
+    written by the EML acquisition software (one list of per-object
+    signals per group, whose last two entries are the low-loss and the
+    core-loss images).
+
+    The last two signals are taken as (low-loss, core-loss). When their
+    energy axes disambiguate them (the low-loss axis extends below 0 eV),
+    the pair is swapped accordingly, so files written in the opposite
+    order are also handled.
+
+    Parameters
+    ----------
+    loaded : Signal1D or list
+            Loaded spectrum-image object(s).
+
+    Returns
+    -------
+    (low_loss, core_loss)
+            ``low_loss`` is None when the data has no low-loss reference
+            (a single-spectrum-image file).
+
+    """
+    if isinstance(loaded, (list, tuple)):
+        if len(loaded) == 0:
+            raise ValueError("Cannot split an empty signal list")
+        first = loaded[0]
+        if isinstance(first, (list, tuple)):
+            # EML dump: list of per-object lists; use the first group,
+            # whose last two signals are (low-loss, core-loss).
+            signals = first
+        else:
+            # Flat list of signals: EML files store (..., low, core) last.
+            signals = loaded
+        if len(signals) == 0:
+            raise ValueError("Cannot split an empty signal list")
+        if len(signals) == 1:
+            return None, signals[0]
+        low_loss, core_loss = signals[-2], signals[-1]
+        if _has_negative_energy(core_loss) and not _has_negative_energy(
+            low_loss
+        ):
+            low_loss, core_loss = core_loss, low_loss
+        return low_loss, core_loss
+    return None, loaded
+
+
+@dataclass
+class LoadedSignal:
+    """
+    Spectrum image extracted from already-loaded hyperspy signals.
+
+    Attributes
+    ----------
+    core_loss : Signal1D
+            Core-loss image as extracted from the loaded data (not
+            cropped).
+    low_loss : Signal1D or None
+            Low-loss image, when available.
+    processed : Signal1D
+            Signal to use for the analysis: the core-loss image after
+            cropping, ZLP alignment and despiking when preprocessing was
+            requested, otherwise ``core_loss`` itself.
+    processing : EML_Processing or None
+            Object that performed the preprocessing (None when
+            preprocessing was disabled).
+
+    """
+
+    core_loss: object
+    low_loss: object = None
+    processed: object = None
+    processing: object = None
+
+
+def load_signal(loaded, low_loss=None, *, preprocess=False, despike="default",
+                long_despike=10, crop=2):
+    """
+    Load a spectrum image from already-loaded hyperspy signal(s).
+
+    Unlike :func:`load_results`, no folder layout or target file name is
+    required: pass the object returned by :func:`hyperspy.api.load` (or
+    a path it can load). This is the recommended entry point when the
+    spectrum image is obtained in memory, e.g. a ``.dm4`` saved by
+    DigitalMicrograph and read with hyperspy, or data transferred by
+    another program. By default the data is returned exactly as loaded
+    (``preprocess=False``). With ``preprocess=True`` a single-spectrum-
+    image file has no low-loss reference: ZLP alignment is then skipped
+    (a warning is emitted) and only the cropping/despiking steps are
+    applied.
+
+    Parameters
+    ----------
+    loaded : Signal1D, list or str
+            Loaded signal(s), or a path passed to
+            :func:`hyperspy.api.load`. Lists follow the layout described
+            in :func:`split_loaded`.
+    low_loss : Signal1D, optional
+            Explicit low-loss image; overrides the one found in
+            ``loaded``.
+    preprocess : bool
+            Crop ``crop`` channels at each end, ZLP-align when a
+            low-loss image is available, and despike.
+    despike : {"default", None}
+            Despiking algorithm. "default" runs the EML despiking
+            algorithm; ``None`` keeps the cropped/aligned data untouched
+            (e.g. to apply a custom filter afterwards).
+    long_despike : int
+            Number of EML despiking iterations.
+    crop : int
+            Channels removed at each end of the energy axis before ZLP
+            alignment (0 disables the crop).
+
+    Returns
+    -------
+    LoadedSignal
+            See :class:`LoadedSignal`.
+
+    """
+    if isinstance(loaded, (str, os.PathLike)):
+        loaded = hs.load(loaded)
+    if crop < 0:
+        raise ValueError("crop must be >= 0")
+
+    auto_low_loss, core_loss = split_loaded(loaded)
+    if low_loss is None:
+        low_loss = auto_low_loss
+
+    if not preprocess:
+        return LoadedSignal(
+            core_loss=core_loss, low_loss=low_loss, processed=core_loss
+        )
+
+    cropped = core_loss.isig[crop:-crop] if crop else core_loss
+    processing = EML_Processing(cropped, low_loss)
+    if low_loss is not None:
+        processing.zlp_align()
+    else:
+        warnings.warn(
+            "No low-loss signal available - skipping ZLP alignment."
+        )
+
+    if despike == "default":
+        processing.long_despike = int(long_despike)
+        processing.despike(processing.core_loss)
+        processed = processing.core_loss_despiked
+    elif despike is None:
+        processed = processing.core_loss
+    else:
+        raise ValueError(
+            f"Unknown despike method: {despike!r}; expected 'default' or None"
+        )
+
+    return LoadedSignal(
+        core_loss=core_loss,
+        low_loss=low_loss,
+        processed=processed,
+        processing=processing,
+    )
 
 
 def pkl_load(file):
